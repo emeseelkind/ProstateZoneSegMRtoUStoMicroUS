@@ -1,0 +1,7 @@
+outputs/
+logs/
+wandb/
+__pycache__/
+*.pyc
+*.pth
+*.npz

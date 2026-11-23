@@ -1,0 +1,18 @@
+numpy
+scipy
+Pillow
+matplotlib
+pandas
+openpyxl
+SimpleITK
+pydicom
+highdicom
+h5py
+omegaconf
+torchmetrics
+termcolor
+wandb
+# NOT in this list: torch/torchvision -- this project's prozones env has
+# a CPU-only build (fine for Stage 1/2(a)); Stage 2(b)/(c) need a real
+# CUDA build on whatever GPU node actually runs them, see
+# submit_stage2b_ssl.sh / submit_stage2c_finetune.sh for the install line.
