@@ -87,7 +87,7 @@ def main():
     all_results = []
     for pid in args.patients:
         try:
-            zone_data = np.load(f"outputs/{pid}_zone_label.npz")
+            zone_data = np.load(f"outputs/zone_label_mri/{pid}_zone_label.npz")
         except FileNotFoundError:
             print(f"{pid}: no zone label yet, skipping")
             continue

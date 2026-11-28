@@ -111,6 +111,26 @@ def patient_split(manifest_rows, val_frac=0.2, seed=0):
     return set(patients[n_val:]), set(patients[:n_val])
 
 
+def kfold_patient_split(manifest_rows, fold, n_folds=5, seed=0):
+    """Same shuffle ordering across all folds (fixed seed) so every patient
+    lands in exactly one fold's validation set across the full k-fold run --
+    contiguous chunks of the shuffled list, not a fresh random draw per fold
+    (a fresh draw per fold could leave some patients never validated on and
+    others validated on repeatedly)."""
+    patients = sorted(set(r["patient"] for r in manifest_rows))
+    rng = random.Random(seed)
+    rng.shuffle(patients)
+    n = len(patients)
+    # even-as-possible chunk sizes so a non-divisible patient count (e.g. 30/5=6
+    # exactly, but this isn't assumed) doesn't silently drop or duplicate patients
+    base, extra = divmod(n, n_folds)
+    sizes = [base + 1 if i < extra else base for i in range(n_folds)]
+    starts = [sum(sizes[:i]) for i in range(n_folds)]
+    val_patients = set(patients[starts[fold]: starts[fold] + sizes[fold]])
+    train_patients = set(patients) - val_patients
+    return train_patients, val_patients
+
+
 def soft_dice_loss(logits, target, n_classes, eps=1e-6):
     probs = F.softmax(logits, dim=1)
     target_onehot = F.one_hot(target, n_classes).permute(0, 3, 1, 2).float()
@@ -157,7 +177,16 @@ def main():
                      help="head LR (linear-probe default). If --unfreeze-backbone, "
                           "also sets --backbone-lr, default much lower, see below.")
     ap.add_argument("--backbone-lr", type=float, default=1e-5)
-    ap.add_argument("--val-frac", type=float, default=0.2)
+    ap.add_argument("--val-frac", type=float, default=0.2,
+                     help="ignored when --n-folds > 1")
+    ap.add_argument("--n-folds", type=int, default=1,
+                     help="1 = original single fixed 80/20 split (patient_split). "
+                          ">1 = k-fold cross-validation: --fold selects which chunk "
+                          "of the shuffled patient list is held out as validation "
+                          "(kfold_patient_split). Run once per fold (separate jobs), "
+                          "each with its own --checkpoint-dir.")
+    ap.add_argument("--fold", type=int, default=0,
+                     help="which fold to run as validation, 0-indexed; only used when --n-folds > 1")
     ap.add_argument("--checkpoint-dir", default="outputs/zone_seg_checkpoints")
     ap.add_argument("--wandb-project", default="prostatezones-zone-segmentation")
     ap.add_argument("--device", default="cuda")
@@ -166,8 +195,12 @@ def main():
     os.makedirs(args.checkpoint_dir, exist_ok=True)
     with open(os.path.join(args.dataset_dir, "manifest.csv")) as f:
         manifest_rows = list(csv.DictReader(f))
-    train_patients, val_patients = patient_split(manifest_rows, args.val_frac)
-    print(f"{len(train_patients)} train patients, {len(val_patients)} val patients")
+    if args.n_folds > 1:
+        train_patients, val_patients = kfold_patient_split(manifest_rows, args.fold, args.n_folds)
+        print(f"fold {args.fold}/{args.n_folds}: {len(train_patients)} train patients, {len(val_patients)} val patients")
+    else:
+        train_patients, val_patients = patient_split(manifest_rows, args.val_frac)
+        print(f"{len(train_patients)} train patients, {len(val_patients)} val patients")
 
     train_ds = ZoneSliceDataset(train_patients, manifest_rows, dataset_dir=args.dataset_dir)
     val_ds = ZoneSliceDataset(val_patients, manifest_rows, dataset_dir=args.dataset_dir)
@@ -186,6 +219,7 @@ def main():
     wandb.init(project=args.wandb_project, config=vars(args))
 
     best_val_dice = 0.0
+    best_val_dice_per_class = [0.0] * N_CLASSES
     for epoch in range(args.epochs):
         model.train()
         if not args.unfreeze_backbone:
@@ -234,10 +268,20 @@ def main():
 
         if mean_val_dice > best_val_dice:
             best_val_dice = mean_val_dice
+            best_val_dice_per_class = val_dice_per_class.tolist()
             torch.save(model.state_dict(), os.path.join(args.checkpoint_dir, "best.pth"))
         torch.save(model.state_dict(), os.path.join(args.checkpoint_dir, "last.pth"))
 
     print(f"done. best mean val Dice: {best_val_dice:.4f}")
+    import json
+    with open(os.path.join(args.checkpoint_dir, "fold_result.json"), "w") as f:
+        json.dump({
+            "fold": args.fold, "n_folds": args.n_folds,
+            "n_train_patients": len(train_patients), "n_val_patients": len(val_patients),
+            "val_patients": sorted(val_patients),
+            "best_mean_val_dice": best_val_dice,
+            "best_val_dice_per_class": best_val_dice_per_class,
+        }, f, indent=2)
 
 
 if __name__ == "__main__":

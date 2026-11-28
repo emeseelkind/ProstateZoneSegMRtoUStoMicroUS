@@ -8,6 +8,7 @@ Output: a per-patient MRI-space zone label volume (uint8, 0=background,
 warp through the Stage-1 affine into US space.
 """
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -57,7 +58,7 @@ def normalize_image(img_slice):
     return (img_slice - lo) / max(hi - lo, 1e-6)
 
 
-def load_atlas(path="outputs/box_atlas.npz"):
+def load_atlas(path="outputs/box_atlas/box_atlas.npz"):
     data = np.load(path)
     n_bins = int(data["n_z_bins"])
     atlas = {}
@@ -80,16 +81,13 @@ def class_box_from_atlas(atlas, n_bins, class_id, z_bin, gland_box):
 
 
 @torch.no_grad()
-def run_patient(patient_id, mr_series, device="cpu", threshold=0.5):
-    atlas, n_bins = load_atlas()
-    model = build_medsam().to(device)
-    model.load_state_dict(torch.load(CHECKPOINT, map_location=device))
-    model.eval()
-
-    mr_mask, mr_affine = tl.load_mr_mask(patient_id, mr_series, "Prostate")
-    mr_img, img_affine = tl.load_mr_volume(patient_id, mr_series)
-    assert np.allclose(mr_affine, img_affine, atol=1e-3)
-
+def run_volume(mr_img, mr_mask, atlas, n_bins, model, device="cpu"):
+    """Core box-atlas-prompted MedSAM inference, given an MR image volume and
+    its gland mask directly (both (Z,H,W), same grid) -- split out from
+    `run_patient` so other datasets (not just TCIA, via `tl.load_mr_mask`/
+    `tl.load_mr_volume`) can reuse the exact same model logic. Pure
+    extraction, no behavior change from the original single-function version.
+    """
     zs = np.nonzero(mr_mask.any(axis=(1, 2)))[0]
     z_min, z_max = zs.min(), zs.max()
     z_span = max(z_max - z_min, 1)
@@ -132,6 +130,21 @@ def run_patient(patient_id, mr_series, device="cpu", threshold=0.5):
     zone_prob[0] = 1 - zone_prob[1:].max(axis=0)  # background "probability"
     zone_label = zone_prob.argmax(axis=0).astype(np.uint8)
     zone_label[~mr_mask] = 0
+    return zone_label, zone_prob
+
+
+@torch.no_grad()
+def run_patient(patient_id, mr_series, device="cpu", threshold=0.5):
+    atlas, n_bins = load_atlas()
+    model = build_medsam().to(device)
+    model.load_state_dict(torch.load(CHECKPOINT, map_location=device))
+    model.eval()
+
+    mr_mask, mr_affine = tl.load_mr_mask(patient_id, mr_series, "Prostate")
+    mr_img, img_affine = tl.load_mr_volume(patient_id, mr_series)
+    assert np.allclose(mr_affine, img_affine, atol=1e-3)
+
+    zone_label, zone_prob = run_volume(mr_img, mr_mask, atlas, n_bins, model, device)
     return zone_label, mr_affine, zone_prob
 
 
@@ -139,9 +152,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("patient")
     ap.add_argument("--mr-series", required=True)
+    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--out-dir", default="outputs/zone_label_mri")
     args = ap.parse_args()
 
-    zone_label, affine, zone_prob = run_patient(args.patient, args.mr_series)
+    zone_label, affine, zone_prob = run_patient(args.patient, args.mr_series, device=args.device)
     for class_id, name in CLASSES.items():
         print(f"{name:32s} n_voxels={int((zone_label == class_id).sum())}")
     n_identical = sum(
@@ -150,8 +165,10 @@ def main():
     )
     print(f"pairs of classes with IDENTICAL predicted masks: {n_identical} / 6")
 
-    np.savez(f"outputs/{args.patient}_zone_label.npz", zone_label=zone_label, affine=affine)
-    print(f"saved outputs/{args.patient}_zone_label.npz")
+    os.makedirs(args.out_dir, exist_ok=True)
+    out_path = os.path.join(args.out_dir, f"{args.patient}_zone_label.npz")
+    np.savez(out_path, zone_label=zone_label, affine=affine)
+    print(f"saved {out_path}")
 
 
 if __name__ == "__main__":

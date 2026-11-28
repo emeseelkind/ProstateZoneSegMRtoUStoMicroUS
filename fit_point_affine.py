@@ -16,6 +16,8 @@ next step is a deformable model on top, driven by the same points, with
 this affine as the initialization -- not starting over.
 """
 import argparse
+import os
+
 import numpy as np
 
 import tcia_loader as tl
@@ -129,8 +131,9 @@ def main():
     d = dice(warped, us_mask)
     print(f"prostate mask Dice (affine-warped MR vs true US STL rasterization): {d:.3f}")
 
+    os.makedirs("outputs/affine_reg", exist_ok=True)
     np.savez(
-        f"outputs/{args.patient}_affine_fit.npz",
+        f"outputs/affine_reg/{args.patient}_affine_fit.npz",
         affine=affine, residuals=residuals, dice=d,
         warped=warped, us_mask=us_mask, mr_mask=mr_mask,
     )

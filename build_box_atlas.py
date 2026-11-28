@@ -25,6 +25,7 @@ apex, TZ larger mid-gland) -- pooling all slices together would wash that
 out.
 """
 import csv
+import os
 from pathlib import Path
 
 import numpy as np
@@ -103,8 +104,9 @@ def main():
         print(f"class={CLASSES[class_id]:32s} z_bin={z_bin} n={len(vals):4d} "
               f"median_rel_box={atlas[f'{class_id}_{z_bin}']}")
 
-    np.savez("outputs/box_atlas.npz", **atlas, n_z_bins=N_Z_BINS)
-    print("saved outputs/box_atlas.npz")
+    os.makedirs("outputs/box_atlas", exist_ok=True)
+    np.savez("outputs/box_atlas/box_atlas.npz", **atlas, n_z_bins=N_Z_BINS)
+    print("saved outputs/box_atlas/box_atlas.npz")
 
 
 if __name__ == "__main__":

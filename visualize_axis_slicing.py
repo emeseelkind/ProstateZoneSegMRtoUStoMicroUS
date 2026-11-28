@@ -51,7 +51,7 @@ def main():
     ua_img = to_physical_image(normalize_u8(ua_example.astype(np.float32)), s_mm=1 / 29.774)
 
     for pid in args.patients:
-        zone_data = np.load(f"outputs/{pid}_zone_label_us.npz")
+        zone_data = np.load(f"outputs/zone_label_us/{pid}_zone_label_us.npz")
         zone_label_us = zone_data["zone_label_us"]
         df = tl.load_biopsy_points(pid)
         us_series = df["Series Instance UID (US)"].value_counts().idxmax()

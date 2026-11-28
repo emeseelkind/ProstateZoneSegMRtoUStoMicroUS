@@ -22,7 +22,7 @@ def main():
         # Resume support: the batch has died mid-run before (background
         # process doesn't survive a full session/sandbox teardown, unlike
         # a simple HUP) -- don't redo patients already saved.
-        if os.path.exists(f"outputs/{pid}_zone_label.npz"):
+        if os.path.exists(f"outputs/zone_label_mri/{pid}_zone_label.npz"):
             print(f"=== {pid} === already done, skipping", flush=True)
             continue
         df = tl.load_biopsy_points(pid)

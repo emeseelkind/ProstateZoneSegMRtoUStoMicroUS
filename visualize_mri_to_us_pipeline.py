@@ -57,7 +57,7 @@ def pick_mr_series_us_series(pid):
 
 def mr_panel(pid):
     mr_series, _ = pick_mr_series_us_series(pid)
-    zone_data = np.load(f"outputs/{pid}_zone_label.npz")
+    zone_data = np.load(f"outputs/zone_label_mri/{pid}_zone_label.npz")
     zone_label = zone_data["zone_label"]
     mr_img, _ = tl.load_mr_volume(pid, mr_series)
     coverage = (zone_label > 0).reshape(zone_label.shape[0], -1).sum(axis=1)

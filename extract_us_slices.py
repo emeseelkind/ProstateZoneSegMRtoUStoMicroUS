@@ -35,7 +35,7 @@ MIN_LABELED_FRACTION = 0.05  # of the US frame's own foreground pixels
 
 
 def extract_patient_slices(patient_id, axis="frame"):
-    zone_data = np.load(f"outputs/{patient_id}_zone_label_us.npz")
+    zone_data = np.load(f"outputs/zone_label_us/{patient_id}_zone_label_us.npz")
     zone_label_us = zone_data["zone_label_us"]
 
     df = tl.load_biopsy_points(patient_id)
@@ -67,7 +67,7 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
 
     manifest = []
-    zone_label_files = sorted(f for f in os.listdir("outputs") if f.endswith("_zone_label_us.npz"))
+    zone_label_files = sorted(f for f in os.listdir("outputs/zone_label_us") if f.endswith("_zone_label_us.npz"))
     patients = [f[: -len("_zone_label_us.npz")] for f in zone_label_files]
 
     for pid in patients:

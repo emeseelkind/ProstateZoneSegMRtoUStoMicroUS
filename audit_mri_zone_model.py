@@ -66,9 +66,9 @@ def pick_mr_series(pid):
 
 
 def audit_patient(pid):
-    zone_data = np.load(f"outputs/{pid}_zone_label.npz")
+    zone_data = np.load(f"outputs/zone_label_mri/{pid}_zone_label.npz")
     zone_label = zone_data["zone_label"]
-    affine_data = np.load(f"outputs/{pid}_affine_fit.npz")
+    affine_data = np.load(f"outputs/affine_reg/{pid}_affine_fit.npz")
     mr_mask = affine_data["mr_mask"]
 
     pz_depths, tz_depths, n_collapsed = [], [], 0
@@ -109,7 +109,7 @@ def audit_patient(pid):
 
 
 def render_examples(pid, out_dir, n_slices=3):
-    zone_data = np.load(f"outputs/{pid}_zone_label.npz")
+    zone_data = np.load(f"outputs/zone_label_mri/{pid}_zone_label.npz")
     zone_label = zone_data["zone_label"]
     mr_series = pick_mr_series(pid)
     mr_img, _ = tl.load_mr_volume(pid, mr_series)
@@ -141,7 +141,7 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
 
-    patients = sorted(f[: -len("_zone_label.npz")] for f in os.listdir("outputs") if f.endswith("_zone_label.npz"))
+    patients = sorted(f[: -len("_zone_label.npz")] for f in os.listdir("outputs/zone_label_mri") if f.endswith("_zone_label.npz"))
     print(f"{len(patients)} patients")
 
     rows = []
